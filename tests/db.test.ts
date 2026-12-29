@@ -14,7 +14,8 @@ await db.exec(`create role anon; create role authenticated; create schema auth;
   create table auth.users(id uuid primary key); grant usage on schema auth to anon, authenticated;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
   insert into auth.users values ('${MINA}'), ('${EVE}');`);
-for (const f of ['1_schema', '3_counts', '4_codes']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('./vault.sql', import.meta.url), 'utf8'));
+for (const f of ['1_schema', '3_counts', '4_codes', '5_two_tags']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
 
 async function as(who: string | null, sql: string, p: unknown[] = []) {
   await db.exec(`reset role; set app.uid = '${who ?? ''}'; set role ${who ? 'authenticated' : 'anon'};`);
@@ -45,25 +46,32 @@ test('a closed list opens only with the friends\' key', async () => {
   assert.equal(await rpc(null, 'open_list', { p_slug: 'mina-x7k2' }), null);
   assert.equal(await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: 'wrong' }), null);
   const l = await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: key });
-  assert.equal(l.as, 'friend'); assert.equal(l.wishes.length, 3); assert.equal(l.can_deliver, false);
+  assert.equal(l.as, 'friend'); assert.equal(l.wishes.length, 3); assert.deepEqual(l.ways, ['self', 'card']);
   assert.ok(!JSON.stringify(l).includes(key));
 });
-test('there is nowhere to store a home address, and an ordinary address is refused as a code', async () => {
-  const cols = (await db.query<{ c: string }>(`select column_name c from information_schema.columns where table_schema = 'public' and table_name = 'lists'`)).rows.map(r => r.c); assert.ok(!cols.some(c => /address/.test(c)), cols.join());
+const HOME = { name: 'Mina Rossi', street: '5 Home Street', unit: '12', city: 'Toronto', province: 'ON', postal: 'M5V 1A1' };
+const hold = (k: string | null, wish: string, secret: string) => rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: k, p_wish: wish, p_secret: secret });
+test('a code must be a code, and a home must be whole', async () => {
   const save = (codes: unknown) => as(MINA, 'update public.lists set codes = $1::jsonb', [JSON.stringify(codes)]);
   for (const bad of [[{ ...COUNTER, code: '5 Home Street' }], [{ ...COUNTER, code: 'Unit 1234567' }], [{ ...POST, code: 'Flat 2' }], [{ ...COUNTER, home: '5 Home Street' }], [{ ...COUNTER, kind: 'home' }], [COUNTER, COUNTER], [COUNTER, POST, POST], { ...COUNTER }, [{ ...COUNTER, postal: '' }], [null], ['5 Home Street']]) await assert.rejects(save(bad), /only_codes/, JSON.stringify(bad));
+  for (const bad of [{ ...HOME, street: '' }, { ...HOME, postal: 'x' }, { name: 'x' }, '5 Home Street']) await assert.rejects(as(MINA, 'update public.lists set home = $1::jsonb', [JSON.stringify(bad)]), /good_home/);
 });
-test('nobody can start buying, and the tag stays closed, until there is a code', async () => {
-  assert.equal((await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: key, p_wish: VASE, p_secret: S1 })).error, 'no_code');
-  await assert.rejects(as(MINA, 'update public.lists set open_to_anyone = true'), /tag_needs_code/);
-  await as(MINA, 'update public.lists set open_to_anyone = true, codes = $1::jsonb', [JSON.stringify([COUNTER, POST])]);
+test('with nothing set up, friends can bring it and anyone can give a card', async () => {
+  await as(MINA, 'update public.lists set open_to_anyone = true');
+  assert.deepEqual((await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: key })).ways, ['self', 'card']); assert.deepEqual((await rpc(null, 'open_list', { p_slug: 'mina-x7k2' })).ways, ['card']);
 });
-test('looking at the list shows no code; a friend and a stranger who buy get the same code and nothing else', async () => {
-  for (const k of [null, key]) { const l = JSON.stringify(await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: k })); for (const x of ['Rossi', 'PUDO', 'PO BOX', 'Sumach', MINA]) assert.ok(!l.includes(x), 'leaked ' + x); }
-  const a = await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: null, p_wish: VASE, p_secret: S1 });
-  const b = await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: key, p_wish: LAMP, p_secret: S2 });
-  for (const r of [a, b]) { assert.deepEqual(r.codes, [COUNTER, POST]); assert.deepEqual(Object.keys(r).sort(), ['codes', 'gift', 'held_until', 'url']); }
-  await rpc(null, 'cancel_gift', { p_gift: b.gift, p_secret: S2 });
+test('friends get the home address, strangers get the code and never the home', async () => {
+  await as(MINA, 'update public.lists set home = $1::jsonb, codes = $2::jsonb', [JSON.stringify(HOME), JSON.stringify([COUNTER, POST])]);
+  for (const k of [null, key]) { const l = await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: k }), t = JSON.stringify(l); assert.deepEqual(l.ways, k ? ['home', 'self', 'card'] : ['code', 'card']); assert.equal(l.wishes[0].url, 'https://nordhem.example/x'); for (const x of ['Rossi', 'PUDO', 'PO BOX', 'Home Street', 'M5V', MINA, key]) assert.ok(!t.includes(x), 'leaked ' + x); }
+  const s = await hold(null, VASE, S1), f = await hold(key, LAMP, S2), w = await hold('a-wrong-key', CUPS, S1);
+  for (const r of [s, w]) { assert.deepEqual(r.codes, [COUNTER, POST]); assert.deepEqual(Object.keys(r).sort(), ['codes', 'gift', 'held_until', 'url', 'ways']); assert.ok(!/Home Street|M5V 1A1/.test(JSON.stringify(r))); }
+  assert.deepEqual(f.home, HOME); assert.equal(f.codes, undefined);
+  for (const way of ['home', 'self', 'x', null]) assert.equal((await rpc(null, 'tie_ribbon', { p_gift: s.gift, p_secret: S1, p_ribbon: 'red', p_way: way })).error, 'way', 'a stranger cannot claim ' + way);
+  await rpc(null, 'cancel_gift', { p_gift: f.gift, p_secret: S2 }); await rpc(null, 'cancel_gift', { p_gift: w.gift, p_secret: S1 });
+});
+test('a new friends link hides the home from the old one and leaves the other tag alone', async () => {
+  const old = key; await rpc(MINA, 'new_friend_key'); key = (await as(MINA, 'select friend_key from public.lists'))[0].friend_key; assert.notEqual(key, old);
+  assert.equal((await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: old })).as, 'stranger'); const r = await hold(old, LAMP, S2); assert.equal(r.home, undefined); await rpc(null, 'cancel_gift', { p_gift: r.gift, p_secret: S2 });
 });
 test('two people cannot buy the same wish, and a hold ends by itself', async () => {
   assert.equal((await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: key, p_wish: VASE, p_secret: S2 })).error, 'taken');
@@ -102,19 +110,33 @@ test('unkind notes and links are hidden, and a report hides the rest', async () 
   await rpc(MINA, 'report_note', { p_gift: h2.gift });
   assert.equal((await rpc(MINA, 'my_gifts')).find((x: any) => x.id === h2.gift).note, null);
 });
+test('a gift card code is locked away until the ribbon is pulled, and only she can read it', async () => {
+  const id = 'aaaaaaaa-0000-4000-8000-000000000004', l = (await as(MINA, 'select id from public.lists'))[0].id, secrets = async () => (await db.query<{ n: number }>('select count(*)::int n from vault.secrets')).rows[0].n;
+  await as(MINA, `insert into public.wishes(id, list_id, title, price, shop, url, position) values ($1, $2, 'Film camera', 85, 'Halide', 'https://halide.example/c', 4)`, [id, l]);
+  const h = await hold(null, id, S1), tie = (card: string | null, pin: string | null = null) => rpc(null, 'tie_ribbon', { p_gift: h.gift, p_secret: S1, p_ribbon: 'gold', p_way: 'card', p_card: card, p_pin: pin });
+  for (const bad of [null, '', '12', 'https://bad.example/card', 'call me now!!']) assert.equal((await tie(bad)).error, 'card', String(bad)); assert.equal(await secrets(), 0);
+  assert.ok((await tie('WRONG-CODE-1')).ok); assert.ok((await tie('AQ2B-9XK4TT-7PLM', '4821')).ok); assert.equal(await secrets(), 1, 'a corrected code replaces the first');
+  const before = (await rpc(MINA, 'my_gifts')).find((x: any) => x.id === h.gift); assert.equal(before.way, 'card'); assert.ok(!/AQ2B|4821|Halide|camera/.test(JSON.stringify(before)));
+  assert.equal(await rpc(MINA, 'gift_card', { p_gift: h.gift }), null, 'not before untying'); await assert.rejects(rpc(null, 'gift_card', { p_gift: h.gift }), /permission denied/);
+  await assert.rejects(as(MINA, 'select * from vault.decrypted_secrets'));
+  const u = await rpc(MINA, 'untie_gift', { p_gift: h.gift }); assert.equal(u.shop, 'Halide'); assert.equal(u.url, 'https://halide.example/c'); assert.ok(!JSON.stringify(u).includes('AQ2B'), 'the code is not part of the list of gifts');
+  assert.deepEqual(await rpc(MINA, 'gift_card', { p_gift: h.gift }), { code: 'AQ2B-9XK4TT-7PLM', pin: '4821' }); assert.equal(await rpc(EVE, 'gift_card', { p_gift: h.gift }), null); assert.equal((await rpc(EVE, 'put_back', { p_gift: h.gift })).ok, false);
+  assert.ok((await rpc(MINA, 'put_back', { p_gift: h.gift })).ok); assert.equal(await secrets(), 0); assert.equal((await rpc(null, 'open_list', { p_slug: 'mina-x7k2' })).wishes.find((x: any) => x.id === id).state, 'open');
+  const again = await hold(null, id, S1); await rpc(null, 'tie_ribbon', { p_gift: again.gift, p_secret: S1, p_ribbon: 'red', p_way: 'card', p_card: 'LAST-ONE-0001' }); assert.equal(await secrets(), 1);
+});
 test('a new link cuts off the old one', async () => {
   await rpc(MINA, 'new_link', { p_slug: 'mina-new1' });
   assert.equal(await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: key }), null);
   assert.equal((await rpc(null, 'open_list', { p_slug: 'mina-new1', p_key: key })).as, 'stranger', 'the old key no longer counts as a friend');
 });
 test('deleting the account removes everything', async () => {
-  await db.exec(`delete from auth.users where id = '${MINA}'`);
+  await db.exec(`delete from auth.users where id = '${MINA}'`); assert.equal((await db.query<{ n: number }>('select count(*)::int n from vault.secrets')).rows[0].n, 0, 'card codes too');
   for (const t of ['lists', 'wishes', 'gifts']) assert.equal((await db.query<any>(`select count(*)::int n from public.${t}`)).rows[0].n, 0);
 });
 
 test('daily totals are counted without naming anyone', async () => {
   const total = async (e: string) => Number((await db.query<{ n: number }>('select coalesce(sum(n), 0) n from public.daily_counts where event = $1', [e])).rows[0].n);
   const before = await total('open_stranger'); await rpc(null, 'count_open', { p_slug: 'no-such-list' }); assert.equal(await total('open_stranger'), before);
-  assert.ok(await total('hold') > 0); assert.ok(await total('ribbon_stranger') + await total('ribbon_friend') > 0); assert.ok(await total('untie') > 0);
+  assert.ok(await total('hold') > 0); assert.ok(await total('ribbon_stranger') + await total('ribbon_friend') > 0); assert.ok(await total('untie') > 0); assert.ok(await total('way_card') > 0); assert.ok(await total('way_code') > 0);
   await db.exec('set role anon'); await assert.rejects(db.query('select * from public.daily_counts'), /permission denied/); await assert.rejects(db.query("select public.count_event('hold')"), /permission denied/); await db.exec('reset role');
 });
