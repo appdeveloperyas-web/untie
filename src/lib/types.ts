@@ -4,7 +4,9 @@ export type Wish = {
   size: string; colour: string; note: string; position: number;
   hasPhoto: boolean; photoUrl: string | null; removed: boolean; dirty: boolean; photoDirty: boolean;
 };
-export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; homeAddress: string; pickupAddress: string; dirty: boolean };
+// Where gifts go. A number at a pickup counter or a post office box, never a home.
+export type Code = { kind: 'counter' | 'post'; name: string; code: string; street: string; city: string; province: string; postal: string };
+export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; codes: Code[]; dirty: boolean };
 export type Gift = {
   id: string; state: 'bought' | 'untied'; ribbon: Ribbon; bought_at: string; arrives_on: string | null; thanked: boolean;
   wish_id?: string; title?: string; photo?: string | null; from?: string | null; note?: string | null; stranger?: boolean; untied_at?: string;
