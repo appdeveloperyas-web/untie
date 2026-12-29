@@ -17,7 +17,7 @@ A gift wish list for iPhone. Save anything you love through a shop's Share butto
 npm ci
 npm run stage     # packs the 3D stage and fills in config.json
 npm run ios       # needs a Mac, or open it on an iPhone with a development build
-npm test          # database rules, shop page reader, Apple token
+npm test          # database rules, delivery codes, shop page reader, Apple token
 npm run ready     # lists what is still missing for the App Store
 ```
 
@@ -31,7 +31,7 @@ The buyer pays on the shop's site, comes back to the list, and is asked "Did you
 
 - The list is saved on the phone first. Syncing can fail without losing anything.
 - The owner's app never receives which wish was bought until she unties it. The database enforces this, not the screen.
-- A scanned tag only ever leads to the pickup address. The home address needs the private friends link.
+- There is no home address anywhere. Gifts go to a delivery code: a number at a pickup counter or a post office box. The database refuses an ordinary address, and a code is given only to someone who is holding a wish.
 - Daily totals are counted without storing who opened or bought.
 
 three.js is used under the MIT licence, Inter under the SIL Open Font Licence.
