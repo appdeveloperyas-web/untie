@@ -38,8 +38,10 @@
 
   <div id="scrim"></div>
   <div class="sheet" id="ship" role="dialog" aria-modal="true" aria-labelledby="st"><h2 id="st"></h2><p class="soft" id="ss"></p>
-    <dl><dt>Pick</dt><dd id="pickv"></dd><dt>Deliver to</dt><dd id="addr"></dd></dl>
-    <div class="two"><button class="glass wide" id="copy">Copy address</button><a class="ink" id="open" target="_blank" rel="noopener noreferrer"></a></div>
+    <div id="kinds" role="group" aria-label="Where to send it" hidden></div>
+    <div id="lines"></div>
+    <p class="hint" id="hint"></p>
+    <a class="ink" id="open" target="_blank" rel="noopener noreferrer"></a>
     <p class="under" id="holdline"></p></div>
   <div class="sheet" id="ask" role="dialog" aria-modal="true" aria-labelledby="at"><h2 id="at">Did you buy it?</h2><p class="soft" id="as"></p>
     <button class="ink" id="yes">Yes, add a ribbon</button><button class="ghost" id="again">Go back to the shop</button><button class="ghost" id="no">No, let someone else have it</button></div>
