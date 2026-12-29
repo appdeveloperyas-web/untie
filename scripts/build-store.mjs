@@ -1,0 +1,21 @@
+// Lays out the five App Store pictures.  node scripts/build-store.mjs <app screens> <buyer screens> <work folder>
+import { build } from 'esbuild'; import { chromium } from 'playwright-core'; import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+const [, , app, buyer, work] = process.argv, K = 2.7, b64 = f => 'data:image/png;base64,' + readFileSync(f).toString('base64'); mkdirSync(work, { recursive: true });
+const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+if (!existsSync(work + '/ribbon.png') || process.env.RIBBON) {
+  const js = (await build({ entryPoints: ['scripts/ribbon.js'], bundle: true, minify: true, format: 'iife', write: false })).outputFiles[0].text, w = Math.round(2200 / K), h = Math.round(956 / K);
+  const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 3 * K })).newPage(); p.on('pageerror', e => console.log(String(e)));
+  await p.route('http://ribbon.test/', r => r.fulfill({ contentType: 'text/html', body: `<body style="margin:0"><canvas style="width:${w}px;height:${h}px;display:block"></canvas><script>${js.replace(/<\/script/g, '<\\/script')}</script>` }));
+  await p.goto('http://ribbon.test/'); await p.waitForFunction(() => document.title === 'ready', null, { timeout: 240000 }); await p.screenshot({ path: work + '/ribbon.png', omitBackground: true, timeout: 240000 }); await p.close();
+}
+const S = [['Everything you love,<br>in one list', app + '/wishes.png'], ['Friends buy it<br>at the shop', buyer + '/0-friend.png', 1], ['See it coming,<br>not what it is', app + '/way.png'], ['Then pull<br>the ribbon', app + '/arrived.png'], ['Let anyone<br>scan your tag', app + '/tag.png']];
+const status = `<svg width="402" height="59" viewBox="0 0 402 59"><rect x="138" y="13" width="126" height="37" rx="18.500" fill="#000"/><text x="70" y="38" text-anchor="middle" font-family="Inter" font-weight="600" font-size="17" fill="#1d1d1f">9:41</text><g fill="#1d1d1f"><rect x="304" y="32" width="3.200" height="5" rx="1"/><rect x="309" y="29.500" width="3.200" height="7.500" rx="1"/><rect x="314" y="27" width="3.200" height="10" rx="1"/><rect x="319" y="24.500" width="3.200" height="12.500" rx="1"/><rect x="332" y="25.500" width="23" height="11" rx="3.600" fill="none" stroke="#1d1d1f" stroke-opacity=".4"/><rect x="333.800" y="27.300" width="19.400" height="7.400" rx="2"/><path d="M356.500 29v4c1.500-.6 1.500-3.400 0-4Z" opacity=".5"/></g></svg>`;
+const font = 'data:font/woff2;base64,' + readFileSync('public/buyer/inter.woff2').toString('base64'), rib = b64(work + '/ribbon.png'), page = await (await b.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 3 })).newPage();
+for (const [i, [t, img, web]] of S.entries()) {
+  await page.setContent(`<style>@font-face{font-family:Inter;src:url(${font});font-weight:100 900}*{margin:0;box-sizing:border-box}body{width:440px;height:956px;overflow:hidden;background:#fff;position:relative;font-family:Inter;-webkit-font-smoothing:antialiased}
+  .r{position:absolute;inset:0;background:url(${rib}) ${-440 * i}px 0/2200px 956px no-repeat}h1{position:absolute;top:54px;left:0;right:0;text-align:center;font-size:43px;line-height:1.06;font-weight:700;letter-spacing:-.036em;color:#1d1d1f}
+  .p{position:absolute;left:50px;top:188px;width:340px;height:739px;border-radius:54px;background:#f5f5f7;box-shadow:0 0 0 7px #1d1d1f,0 0 0 8.500px #55555a,0 30px 60px rgba(0,0,0,.2);overflow:hidden}.i{width:402px;height:874px;transform:scale(${340 / 402});transform-origin:0 0;position:relative;overflow:hidden}.i img{position:absolute;left:0;width:402px;top:${web ? 59 : 0}px}.i svg{position:absolute;top:0;left:0}.i u{position:absolute;bottom:8px;left:131px;width:140px;height:5px;border-radius:3px;background:#1d1d1f}</style>
+  <div class="r"></div><h1>${t}</h1><div class="p"><div class="i"><img src="${b64(img)}">${status}<u></u></div></div>`);
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(x => x.decode())])); await page.screenshot({ path: `${work}/${i + 1}.png` }); console.log(i + 1);
+}
+await b.close();
