@@ -46,3 +46,7 @@ header h1{font-size:36px}header p{margin-top:3px}
 .two{display:grid;grid-template-columns:auto 1fr;gap:10px}@media(max-width:350px){.two{grid-template-columns:1fr}}
 @media(max-height:640px){.big h2,.top h2{font-size:25px}#ctl input:not([type=range]),.date{height:44px}.pair{margin:8px 0}#papers{margin-bottom:6px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}.slide span{color:#6e6e73;background:none}}
+/* the pickup code */
+#kinds{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;padding:4px;margin:0 0 12px;border-radius:24px;background:rgba(0,0,0,.06)}#kinds button{min-height:40px;border-radius:20px;font-size:15px;font-weight:590;color:var(--soft)}#kinds [aria-pressed=true]{background:#fff;color:var(--ink)}
+#lines{border-top:1px solid var(--line)}#lines button{display:grid;grid-template-columns:96px 1fr auto;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 0;text-align:left;border-bottom:1px solid var(--line)}#lines span{color:var(--soft);font-size:15px}#lines b{font-weight:590;overflow-wrap:anywhere}#lines i{font-style:normal;font-size:15px;font-weight:590;color:#0066cc}
+.hint{margin:12px 0 16px;font-size:14px;color:var(--soft)}
