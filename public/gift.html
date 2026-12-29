@@ -27,7 +27,7 @@
 
   <section class="v" data-v="wish"><button class="glass back" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
     <div class="big"><h2 id="wname"></h2><div class="row"><span id="wopt"></span><b id="wprice"></b></div><p class="soft" id="wnote"></p>
-      <button class="ink" id="buy"></button><p class="under" id="wunder"></p></div></section>
+      <button class="ink" id="buy"></button><p class="under" id="wunder"></p><a class="look" id="look" target="_blank" rel="noopener noreferrer"></a></div></section>
 
   <section class="v" data-v="ribbon"><div class="top"><h2 id="rt">Add a ribbon</h2><p class="soft" id="rs"></p></div>
     <div class="big" id="ctl"><div id="papers" role="group" aria-label="Ribbon colour"></div>
@@ -37,12 +37,15 @@
     <div class="big off" id="done"><h2 id="dt"></h2><p class="soft" id="ds"></p><button class="ink" data-back>Back to the list</button></div></section>
 
   <div id="scrim"></div>
+  <div class="sheet" id="how" role="dialog" aria-modal="true" aria-labelledby="ht"><h2 id="ht"></h2><p class="soft" id="hs"></p><div id="ways"></div></div>
   <div class="sheet" id="ship" role="dialog" aria-modal="true" aria-labelledby="st"><h2 id="st"></h2><p class="soft" id="ss"></p>
     <div id="kinds" role="group" aria-label="Where to send it" hidden></div>
     <div id="lines"></div>
     <p class="hint" id="hint"></p>
     <a class="ink" id="open" target="_blank" rel="noopener noreferrer"></a>
-    <p class="under" id="holdline"></p></div>
+    <p class="under" id="holdline"></p><button class="ghost" id="other">Choose another way</button></div>
+  <div class="sheet" id="card" role="dialog" aria-modal="true" aria-labelledby="ct"><h2 id="ct">Add the card</h2><p class="soft" id="cs"></p>
+    <form id="cform" autocomplete="off"><input id="code" maxlength="40" placeholder="Gift card code" aria-label="Gift card code" autocapitalize="characters" spellcheck="false"><input id="pin" maxlength="12" placeholder="PIN, if there is one" aria-label="PIN, if there is one" spellcheck="false"><p class="bad" id="cbad" role="alert"></p><button class="ink">Add a ribbon</button></form></div>
   <div class="sheet" id="ask" role="dialog" aria-modal="true" aria-labelledby="at"><h2 id="at">Did you buy it?</h2><p class="soft" id="as"></p>
     <button class="ink" id="yes">Yes, add a ribbon</button><button class="ghost" id="again">Go back to the shop</button><button class="ghost" id="no">No, let someone else have it</button></div>
   <div class="sheet" id="oops" role="alertdialog" aria-modal="true" aria-labelledby="ot"><h2 id="ot"></h2><p class="soft" id="os"></p><button class="ink" id="ok">OK</button></div>
