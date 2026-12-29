@@ -3,7 +3,7 @@ import http from 'node:http'; import { readFileSync, existsSync, statSync } from
 export async function start(root) {
   const db = new PGlite(); const MINA = '11111111-1111-4111-8111-111111111111';
   await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); grant usage on schema auth to anon, authenticated; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$; insert into auth.users values ('${MINA}');`);
-  for (const f of ['1_schema', '3_counts']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['1_schema', '3_counts', '4_codes']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
   const call = async (role, uid, fn, a) => { await db.exec(`reset role; set app.uid='${uid}'; set role ${role}`); try { const k = Object.keys(a); return (await db.query(`select public.${fn}(${k.map((x, i) => `${x} => $${i + 1}`).join(',')}) r`, Object.values(a))).rows[0].r; } finally { await db.exec('reset role'); } };
   const type = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon' };
   const s = http.createServer(async (q, r) => {

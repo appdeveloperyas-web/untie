@@ -7,12 +7,14 @@ const MINA = '11111111-1111-4111-8111-111111111111', EVE = '22222222-2222-4222-8
 const VASE = 'aaaaaaaa-0000-4000-8000-000000000001', LAMP = 'aaaaaaaa-0000-4000-8000-000000000002', CUPS = 'aaaaaaaa-0000-4000-8000-000000000003';
 const S1 = 'bbbbbbbb-0000-4000-8000-000000000001', S2 = 'bbbbbbbb-0000-4000-8000-000000000002';
 
+const COUNTER = { kind: 'counter', name: 'Mina Rossi', code: 'PUDO 1234567', street: '146 Sumach St', city: 'Toronto', province: 'ON', postal: 'M5A 0P7' }, POST = { kind: 'post', name: 'Mina Rossi', code: 'PO BOX 99900 MJ 123 456', street: 'RPO CANADA POST PL', city: 'Ottawa', province: 'ON', postal: 'K1V 2R3' };
+
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create schema auth;
   create table auth.users(id uuid primary key); grant usage on schema auth to anon, authenticated;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
   insert into auth.users values ('${MINA}'), ('${EVE}');`);
-for (const f of ['1_schema', '3_counts']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
+for (const f of ['1_schema', '3_counts', '4_codes']) await db.exec(readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8'));
 
 async function as(who: string | null, sql: string, p: unknown[] = []) {
   await db.exec(`reset role; set app.uid = '${who ?? ''}'; set role ${who ? 'authenticated' : 'anon'};`);
@@ -24,7 +26,7 @@ const rpc = async (who: string | null, fn: string, args: Record<string, unknown>
 let key = '';
 
 test('Mina makes a list', async () => {
-  await as(MINA, `insert into public.lists(owner, slug, first_name, occasion, home_address) values ($1, 'mina-x7k2', 'Mina', 'Birthday, 9 January', '5 Home Street')`, [MINA]);
+  await as(MINA, `insert into public.lists(owner, slug, first_name, occasion) values ($1, 'mina-x7k2', 'Mina', 'Birthday, 9 January')`, [MINA]);
   key = (await as(MINA, 'select friend_key from public.lists'))[0].friend_key;
   const list = (await as(MINA, 'select id from public.lists'))[0].id;
   for (const [id, t, n] of [[VASE, 'Swirl vase', 1], [LAMP, 'Mushroom lamp', 2], [CUPS, 'Stacking cups', 3]])
@@ -43,18 +45,24 @@ test('a closed list opens only with the friends\' key', async () => {
   assert.equal(await rpc(null, 'open_list', { p_slug: 'mina-x7k2' }), null);
   assert.equal(await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: 'wrong' }), null);
   const l = await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: key });
-  assert.equal(l.as, 'friend'); assert.equal(l.wishes.length, 3); assert.ok(!JSON.stringify(l).includes('Home Street'), 'no address before buying');
+  assert.equal(l.as, 'friend'); assert.equal(l.wishes.length, 3); assert.equal(l.can_deliver, false);
   assert.ok(!JSON.stringify(l).includes(key));
 });
-test('the tag cannot be opened to anyone without a pickup point', async () => {
-  await assert.rejects(as(MINA, 'update public.lists set open_to_anyone = true'));
-  await as(MINA, `update public.lists set open_to_anyone = true, pickup_address = 'Mina, PO Box 1, Post office'`);
+test('there is nowhere to store a home address, and an ordinary address is refused as a code', async () => {
+  const cols = (await db.query<{ c: string }>(`select column_name c from information_schema.columns where table_schema = 'public' and table_name = 'lists'`)).rows.map(r => r.c); assert.ok(!cols.some(c => /address/.test(c)), cols.join());
+  const save = (codes: unknown) => as(MINA, 'update public.lists set codes = $1::jsonb', [JSON.stringify(codes)]);
+  for (const bad of [[{ ...COUNTER, code: '5 Home Street' }], [{ ...COUNTER, code: 'Unit 1234567' }], [{ ...POST, code: 'Flat 2' }], [{ ...COUNTER, home: '5 Home Street' }], [{ ...COUNTER, kind: 'home' }], [COUNTER, COUNTER], [COUNTER, POST, POST], { ...COUNTER }, [{ ...COUNTER, postal: '' }], [null], ['5 Home Street']]) await assert.rejects(save(bad), /only_codes/, JSON.stringify(bad));
 });
-test('a stranger gets the pickup point, a friend gets the home address', async () => {
+test('nobody can start buying, and the tag stays closed, until there is a code', async () => {
+  assert.equal((await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: key, p_wish: VASE, p_secret: S1 })).error, 'no_code');
+  await assert.rejects(as(MINA, 'update public.lists set open_to_anyone = true'), /tag_needs_code/);
+  await as(MINA, 'update public.lists set open_to_anyone = true, codes = $1::jsonb', [JSON.stringify([COUNTER, POST])]);
+});
+test('looking at the list shows no code; a friend and a stranger who buy get the same code and nothing else', async () => {
+  for (const k of [null, key]) { const l = JSON.stringify(await rpc(null, 'open_list', { p_slug: 'mina-x7k2', p_key: k })); for (const x of ['Rossi', 'PUDO', 'PO BOX', 'Sumach', MINA]) assert.ok(!l.includes(x), 'leaked ' + x); }
   const a = await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: null, p_wish: VASE, p_secret: S1 });
-  assert.match(a.deliver_to, /PO Box/); assert.ok(!JSON.stringify(a).includes('Home Street'));
   const b = await rpc(null, 'hold_wish', { p_slug: 'mina-x7k2', p_key: key, p_wish: LAMP, p_secret: S2 });
-  assert.match(b.deliver_to, /Home Street/);
+  for (const r of [a, b]) { assert.deepEqual(r.codes, [COUNTER, POST]); assert.deepEqual(Object.keys(r).sort(), ['codes', 'gift', 'held_until', 'url']); }
   await rpc(null, 'cancel_gift', { p_gift: b.gift, p_secret: S2 });
 });
 test('two people cannot buy the same wish, and a hold ends by itself', async () => {
