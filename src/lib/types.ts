@@ -4,11 +4,14 @@ export type Wish = {
   size: string; colour: string; note: string; position: number;
   hasPhoto: boolean; photoUrl: string | null; removed: boolean; dirty: boolean; photoDirty: boolean;
 };
-// Where gifts go. A number at a pickup counter or a post office box, never a home.
+// What strangers may write as the address: a number at a pickup counter or a post office box, never a home.
 export type Code = { kind: 'counter' | 'post'; name: string; code: string; street: string; city: string; province: string; postal: string };
-export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; codes: Code[]; dirty: boolean };
+// Only friends with the friends' link ever see this, and only while they buy.
+export type Home = { name: string; street: string; unit: string; city: string; province: string; postal: string };
+export type Way = 'home' | 'code' | 'self' | 'card';
+export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; codes: Code[]; home: Home | null; dirty: boolean };
 export type Gift = {
-  id: string; state: 'bought' | 'untied'; ribbon: Ribbon; bought_at: string; arrives_on: string | null; thanked: boolean;
+  id: string; state: 'bought' | 'untied'; ribbon: Ribbon; bought_at: string; arrives_on: string | null; thanked: boolean; way?: Way | null; shop?: string | null; url?: string | null;
   wish_id?: string; title?: string; photo?: string | null; from?: string | null; note?: string | null; stranger?: boolean; untied_at?: string;
 };
 export type Draft = { title: string; price: string; currency: string; shop: string; url: string; size: string; colour: string; note: string; photo: string | null };

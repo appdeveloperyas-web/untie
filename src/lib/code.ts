@@ -1,6 +1,6 @@
 // Turns the address a pickup service gives you into a delivery code, and refuses an ordinary address.
 // Pure text in, plain object out, so it can be tested. The database checks the same rules again.
-import type { Code } from './types';
+import type { Code, Home } from './types';
 
 const PLACES: Record<string, string> = { ONTARIO: 'ON', QUEBEC: 'QC', 'QUÉBEC': 'QC', 'BRITISH COLUMBIA': 'BC', ALBERTA: 'AB', MANITOBA: 'MB', SASKATCHEWAN: 'SK', 'NOVA SCOTIA': 'NS', 'NEW BRUNSWICK': 'NB', 'NEWFOUNDLAND AND LABRADOR': 'NL', 'PRINCE EDWARD ISLAND': 'PE', YUKON: 'YT', NUNAVUT: 'NU', 'NORTHWEST TERRITORIES': 'NT' };
 const STATE = /^(A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|P[AR]|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])$/;
@@ -25,6 +25,13 @@ export function readCode(text: string): Read {
   const street = [...before.filter(l => l !== name && !/^flex\s?delivery$/i.test(l)), ...rest].join(', ').slice(0, 80);
   if (kind === 'counter' && street.length < 3) return { why: 'The street of the pickup counter is missing.' };
   return { code: { kind, name: name.slice(0, 60), code, street, city: city.slice(0, 60), province, postal } };
+}
+// The home address, for friends only. Fields come one by one, so the phone can fill them in.
+export function readHome(h: Home): { home: Home; why?: undefined } | { home?: undefined; why: string } {
+  const t = (s: string) => tidy(s), up = t(h.province).toUpperCase(), postal = h.postal.match(CANADA) ?? h.postal.match(STATES), province = PLACES[up] ?? (/^[A-Z]{2}$/.test(up) ? up : '');
+  if (t(h.name).length < 2) return { why: 'Whose name goes on the parcel?' }; if (t(h.street).length < 3) return { why: 'The street is missing.' }; if (t(h.city).length < 2) return { why: 'The city is missing.' };
+  if (!province) return { why: 'Two letters for the province, like ON.' }; if (!postal) return { why: 'The postal code is missing.' };
+  return { home: { name: t(h.name).slice(0, 60), street: t(h.street).slice(0, 80), unit: t(h.unit).slice(0, 20), city: t(h.city).slice(0, 60), province, postal: postal[2] ? `${postal[1]} ${postal[2]}`.toUpperCase() : postal[1] } };
 }
 export const KIND: Record<Code['kind'], string> = { counter: 'Pickup counter', post: 'Post office' };
 export const inOrder = (c: Code[]) => [...c].sort((a, b) => a.kind.localeCompare(b.kind));   // counter first: it takes parcels from any courier
