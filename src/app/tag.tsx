@@ -3,9 +3,9 @@ import { GiftStage } from '@/components/GiftStage'; import type { Scene } from '
 export default function Tag() {
   const { list, userId, setList, sync, signedIn, syncing } = useStore(), { top, bottom } = useSafeAreaInsets(), [any, setAny] = useState(list.openToAnyone), [apple, setApple] = useState(false), [busy, setBusy] = useState(false); useEffect(() => { canApple().then(setApple); }, []);
   const ready = !!userId && !!list.slug && !!list.friendKey, link = ready ? (any ? tagLink(list) : friendLink(list)) : '', scene = useMemo<Scene | null>(() => ready ? { mode: 'tag', name: list.firstName || 'My wishes', qr: qrRows(link) } : null, [ready, link, list.firstName]);
-  const address = any ? list.pickupAddress : list.homeAddress;
-  function choose(a: boolean) { setAny(a); if (a) { if (list.pickupAddress.trim().length > 5) { setList({ openToAnyone: true }); sync(); } else router.push('/address?kind=pickup'); } else if (list.openToAnyone) { setList({ openToAnyone: false }); sync(); } }
-  useEffect(() => { if (any && !list.openToAnyone && list.pickupAddress.trim().length > 5) { setList({ openToAnyone: true }); sync(); } }, [list.pickupAddress]);
+  const has = list.codes.length > 0;
+  function choose(a: boolean) { setAny(a); if (a) { if (has) { setList({ openToAnyone: true }); sync(); } else router.push('/address'); } else if (list.openToAnyone) { setList({ openToAnyone: false }); sync(); } }
+  useEffect(() => { if (any && !list.openToAnyone && has) { setList({ openToAnyone: true }); sync(); } }, [has]);
   async function signIn() { setBusy(true); try { const r = await appleSignIn(); if (r) await signedIn(r.userId, r.name); } catch { Alert.alert('Sign in did not work', 'Check your connection and try again. Your list is safe on this iPhone.'); } setBusy(false); }
   const page = (f: string) => { WebBrowser.openBrowserAsync(`${config.site}/${f}.html`); };
   const share = () => Platform.OS === 'ios' ? Share.share({ url: link }) : Share.share({ message: link }).catch(() => { });
@@ -18,8 +18,8 @@ export default function Tag() {
       : <><View style={{ flex: 1 }}>{scene && <GiftStage scene={scene} />}</View>
         <View style={{ paddingHorizontal: GUT, paddingBottom: bottom + 14, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
           <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 5, borderRadius: 28, backgroundColor: 'rgba(0,0,0,0.06)' }}>{[false, true].map(a => <Pressable key={String(a)} accessibilityRole="tab" accessibilityState={{ selected: any === a }} onPress={() => choose(a)} style={{ flex: 1, minHeight: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: any === a ? '#fff' : 'transparent' }}><Text v="smallStrong" style={{ fontSize: 16, color: any === a ? C.ink : C.soft }}>{a ? 'Anyone' : 'People I know'}</Text></Pressable>)}</View>
-          <Text v="small" soft center>{any ? 'Strangers see your first name and your wishes. Gifts go to your pickup point, never your home.' : 'This link gives your home address to anyone who buys from it. Send it only to people you trust.'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push(`/address?kind=${any ? 'pickup' : 'home'}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 18 }}><Text v="small" soft>{any ? 'Pickup point' : 'Home'}</Text><Text numberOfLines={1} style={{ flex: 1, color: address ? C.ink : C.blue }}>{address ? address.replace(/\s*\n\s*/g, ', ') : 'Add an address'}</Text></Pressable>
+          <Text v="small" soft center>{any ? 'Anyone who scans this sees your first name and your wishes. Whoever buys one gets your delivery code, never an address of yours.' : 'Only people with this link see your wishes. Whoever buys one gets your delivery code, never an address of yours.'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/address')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 18 }}><Text v="small" soft>Delivery code</Text><Text numberOfLines={1} style={{ flex: 1, color: has ? C.ink : C.blue }}>{has ? list.codes.map(c => c.code).join(', ') : 'Add a code'}</Text></Pressable>
           <View style={{ flexDirection: 'row', gap: 10 }}>{any && <View style={{ flex: 1 }}><Button kind="white" title="Print the tag" onPress={print} /></View>}<View style={{ flex: 1.3 }}><Button title="Share the link" onPress={share} disabled={any && !list.openToAnyone} /></View></View></View></>}
   </View>;
 }
