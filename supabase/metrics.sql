@@ -23,3 +23,6 @@ select count(*) as wishes, round(100.0 * avg((photo_url is not null)::int), 1) a
 
 -- 6. Reported notes: look at these every day, and answer within 24 hours
 select id, list_id, note, from_name, reported_at from public.gifts where reported_at is not null order by reported_at desc;
+
+-- 7. How gifts travel: to her home, to a pickup code, by hand, or as a gift card
+select event, sum(n) from public.daily_counts where event like 'way_%' group by 1 order by 2 desc;
