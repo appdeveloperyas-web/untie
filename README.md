@@ -31,7 +31,8 @@ The buyer pays on the shop's site, comes back to the list, and is asked "Did you
 
 - The list is saved on the phone first. Syncing can fail without losing anything.
 - The owner's app never receives which wish was bought until she unties it. The database enforces this, not the screen.
-- There is no home address anywhere. Gifts go to a delivery code: a number at a pickup counter or a post office box. The database refuses an ordinary address, and a code is given only to someone who is holding a wish.
+- Two tags. The friends link gives the home address, if there is one, to a friend who is holding a wish. The tag for everyone else gives a delivery code (a pickup counter or a post office box) and can never give the home address. The database enforces this.
+- Nothing has to be set up. Friends can bring the gift, and anyone can give the shop's own gift card. Untie never takes a payment. Card codes are encrypted in Supabase Vault and shown only to the owner, only after she pulls the ribbon.
 - Daily totals are counted without storing who opened or bought.
 
 three.js is used under the MIT licence, Inter under the SIL Open Font Licence.
