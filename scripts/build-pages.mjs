@@ -1,5 +1,7 @@
 // Fills the contact details from config.json into the privacy, terms and help pages.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const c = JSON.parse(readFileSync('config.json', 'utf8')), css = readFileSync('pages/base.css', 'utf8').trim(), email = c.supportEmail || 'EMAIL NEEDED', date = new Date(c.termsDate + 'T12:00').toLocaleDateString('en-CA', { day: 'numeric', month: 'long', year: 'numeric' });
 for (const [f, t] of [['privacy', 'Privacy'], ['terms', 'Terms'], ['support', 'Help']]) writeFileSync(`public/${f}.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${t}, Untie</title><style>${css}</style></head><body><main>${readFileSync(`pages/${f}.html`, 'utf8').replaceAll('{{email}}', email).replaceAll('{{maker}}', c.maker).replaceAll('{{date}}', date)}<nav><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Help</a></nav></main></body></html>\n`);
+// lets iPhones open a list link in the app. It needs the Apple Team ID.
+if (c.teamId) { const id = `${c.teamId}.app.untie.ios`; mkdirSync('public/.well-known', { recursive: true }); writeFileSync('public/.well-known/apple-app-site-association', JSON.stringify({ applinks: { apps: [], details: [{ appIDs: [id], components: [{ '/': '/gift.html' }] }] } }) + '\n'); }
 console.log('pages', c.supportEmail ? 'ready' : 'STILL NEED supportEmail in config.json');
