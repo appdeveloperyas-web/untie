@@ -75,7 +75,8 @@ let shown = null; async function photo(w) { if (!parcel || shown === w.id) retur
 // home: a friend sends it to her door. code: a stranger writes her pickup code. self: a friend brings it. card: the shop's own gift card, so she orders it herself.
 const host = u => { try { return new URL(u).hostname; } catch { return ''; } }, NO_CARD = /(^|\.)temu\.com$/, waysFor = w => (list.ways || []).filter(x => x !== 'card' || !NO_CARD.test(host(w.url)));
 const cardPage = u => { const h = host(u); return /(^|\.)amazon\.ca$/.test(h) || h === 'a.co' ? 'https://www.amazon.ca/dp/B004M5HIQI' : h ? 'https://' + h : '#'; };
-const WAYS = { home: () => [`Send it to ${list.name}'s home`, 'You see the address next.'], code: () => [`Send it to ${list.name}'s pickup point`, 'You write a code as the address.'], self: () => ['Bring it yourself', 'Order it to your place, then hand it over.'], card: () => [`Send a ${shop(wish)} gift card`, `${list.name} orders it with the card.`] };
+const an = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
+const WAYS = { home: () => [`Send it to ${list.name}'s home`, 'You see the address next.'], code: () => [`Send it to ${list.name}'s pickup point`, 'You write a code as the address.'], self: () => ['Bring it yourself', 'Order it to your place, then hand it over.'], card: () => [`Send ${an(shop(wish))} gift card`, `${list.name} orders it with the card.`] };
 let offer = null, to_ = null;
 $('#buy').onclick = () => buy(uuid());
 async function buy(secret) {
@@ -94,7 +95,7 @@ function go(way, only) {
   if (way === 'home') { $('#st').textContent = 'It\'s yours to buy'; $('#ss').textContent = `${pick}At ${S}, use this as the delivery address.`; const h = offer.home; lines([['Name', h.name], ['Street', h.street], ['Unit', h.unit], ['City', h.city], ['Province', h.province], ['Postal code', h.postal]]); $('#hint').textContent = `This is ${list.name}'s home. Use it only for this gift. For phone and email, use your own.`; }
   if (way === 'code') { $('#st').textContent = 'It\'s yours to buy'; $('#ss').textContent = `${pick}At ${S}, use this as the delivery address.`; deliver(offer.codes); }
   if (way === 'self') { $('#st').textContent = 'Bring it yourself'; $('#ss').textContent = `${pick}At ${S}, use your own address. Then hand the gift to ${list.name}.`; }
-  if (way === 'card') { $('#st').textContent = `Get a ${S} gift card`; $('#ss').textContent = `${wish.price == null ? 'Choose the amount' : `Make it ${money(wish)}, plus a little for tax and delivery`}. Have it sent to your own email, then come back with the code.`; $('#hint').textContent = `Buy it only on ${S}'s own site. Untie never takes a payment.`; }
+  if (way === 'card') { $('#st').textContent = `Get ${an(S)} gift card`; $('#ss').textContent = `${wish.price == null ? 'Choose the amount' : `Make it ${money(wish)}, plus a little for tax and delivery`}. Have it sent to your own email, then come back with the code.`; $('#hint').textContent = `Buy it only on ${S}'s own site. Untie never takes a payment.`; }
   sheet('#ship');
 }
 const openListLater = () => rpc('open_list', { p_slug: slug, p_key: key }).then(l => { if (l) { list = l; drawList(); } }).catch(() => { });
