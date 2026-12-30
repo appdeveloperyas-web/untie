@@ -1,6 +1,6 @@
 # Untie
 
-A gift wish list for iPhone. Save anything you love through a shop's Share button, share one link, and let people buy it on the shop's own site. A bought gift gets a ribbon. You see it coming, but not what it is, until you pull the ribbon.
+A gift wish list for iPhone. Save anything you love through a shop's Share button, share one link, and let people buy it on the shop's own site. A bought gift gets a ribbon, and you see what is on its way.
 
 | Part | Where |
 | --- | --- |
@@ -8,7 +8,7 @@ A gift wish list for iPhone. Save anything you love through a shop's Share butto
 | 3D paper and ribbon (three.js) | `shared/`, packed into `src/generated/` |
 | Page that buyers open in a browser | `public/gift.html`, `public/buyer/` |
 | Privacy, terms and help pages | `pages/`, filled into `public/` |
-| Database, account deletion and metrics | `supabase/` |
+| Database, account deletion, notifications and metrics | `supabase/` |
 | App Store text and pictures | `store/` |
 
 ## Run it
@@ -17,7 +17,7 @@ A gift wish list for iPhone. Save anything you love through a shop's Share butto
 npm ci
 npm run stage     # packs the 3D stage and fills in config.json
 npm run ios       # needs a Mac, or open it on an iPhone with a development build
-npm test          # database rules, delivery codes, shop page reader, Apple token
+npm test          # database rules, delivery codes, notifications, purchase detection, shop page reader, Apple token
 npm run ready     # lists what is still missing for the App Store
 ```
 
@@ -25,13 +25,16 @@ npm run ready     # lists what is still missing for the App Store
 
 ## How a purchase becomes a ribbon
 
-The buyer pays on the shop's site, comes back to the list, and is asked "Did you buy it?". Yes ties the ribbon. Untie cannot see the shop's order, so this answer is the only signal in version 1.
+In the app, the shop opens in a web view (`src/app/buy.tsx`). A small script on the phone (`src/lib/bought.ts`) recognises the shop's "your order is confirmed" page and ties a red ribbon at once. In a plain browser no website can see another one, so there the buyer is asked "Did you buy it?".
+
+Tying the ribbon also rings the owner's iPhone, if she asked for that. The database calls the `gift-news` function, which sends one message through Expo's push service. The message names the gift, unless she asked for a surprise.
 
 ## Decisions worth knowing
 
 - The list is saved on the phone first. Syncing can fail without losing anything.
-- The owner's app never receives which wish was bought until she unties it. The database enforces this, not the screen.
-- Two tags. The friends link gives the home address, if there is one, to a friend who is holding a wish. The tag for everyone else gives a delivery code (a pickup counter or a post office box) and can never give the home address. The database enforces this.
+- Two paths, friends and everyone else. Each has its own switches: home address, gift cards, messages, surprise. The home address starts hidden from everyone else. The database enforces the switches, not the screen.
+- The home address is given only to someone who is holding a wish, never with the list. Where it is hidden they get a delivery code (a pickup counter or a post office box).
+- With Keep it a surprise on, the owner's app never receives which wish was bought until she unties it.
 - Nothing has to be set up. Friends can bring the gift, and anyone can give the shop's own gift card. Untie never takes a payment. Card codes are encrypted in Supabase Vault and shown only to the owner, only after she pulls the ribbon.
 - Daily totals are counted without storing who opened or bought.
 
