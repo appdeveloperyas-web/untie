@@ -1,0 +1,16 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { base, isBought, leaves, LOOK, type Look } from '../src/lib/bought.ts';
+const look = new Function(LOOK + ';return look')() as (href: string, text: string, start: string) => Look, P = 'https://nordhem.example/products/vase';
+const at = (path: string, text = '', start = P) => look(new URL(path, start).href, text, start);
+test('pages that say the order went through', () => {
+  for (const [p, t] of [['/checkouts/cn/Z2NwLXVz/thank-you', 'Confirmation #8KQ2XM41 Thank you, Sara! Your order is confirmed'], ['/1234/checkouts/1d399aaa/thank_you', 'Order #1042 Thank you for your purchase!'], ['/checkout/order-received/1523/', 'Thank you. Your order has been received. Order number: 1523'], ['/gp/buy/thankyou/handlers/display.html?purchaseId=1', 'Order placed, thanks! Confirmation will be sent to your email.'], ['/checkouts/c/9/thank-you', 'Merci pour votre achat! Commande no 1042']]) assert.equal(at(p, t), 'bought', p);
+  for (const [p, t] of [['/pay/result?x=1', 'Payment successful. Order no: GSO19F84F'], ['/order/confirmation', 'Order number: 700-1234567. Delivery Friday.'], ['/x/done', 'Your order has been placed. Order # A-88231']]) { const r = at(p, t); assert.ok(isBought(r, true), p + ' ' + r); }
+});
+test('pages that only look like it', () => {
+  const no: [string, string][] = [['/products/vase', 'Thank you for your order! Order number 12345'], ['/products/thank-you-card', 'Thank you card, pack of 10. Add to cart'], ['/checkouts/cn/1/information', 'Contact Delivery Pay now'], ['/gp/buy/spc/handlers/display.html', 'Place your order Order total $48.00'], ['/order/confirm', 'Review and place your order. Item number 12345'], ['/your-orders/orders', 'ORDER PLACED December 3 ORDER # 702-1234567-1234567 Order placed, thanks'], ['/account/orders', 'Your order has been placed. Order #1042'], ['/cart', 'Your cart. Checkout'], ['/pay/success-stories', 'How we did it'], ['/order/track/123', 'Order number 12345 is on its way'], ['/', 'Free delivery. Thanks for shopping with us']];
+  for (const [p, t] of no) assert.ok(!isBought(at(p, t), true), p + ' ' + at(p, t));
+  assert.ok(!isBought(at('/order/confirmation', 'Order number: 700-1234567'), false), 'without a checkout before it, a confirmation page is an old order'); assert.equal(at('/checkouts/cn/1/information', 'Pay now'), 'checkout'); assert.equal(look('not a url', '', P), 'shop');
+});
+test('the shop view is not a web browser', () => {
+  assert.equal(base('https://www.amazon.ca/dp/1'), 'amazon.ca'); assert.equal(base('https://shop.example.co.uk/x'), 'example.co.uk'); assert.equal(base('https://ca.shein.com/x'), 'shein.com');
+  assert.ok(leaves('https://www.instagram.com/nordhem', 'https://nordhem.example/products/vase', true, false)); assert.ok(!leaves('https://ca.shein.com/cart', 'https://m.shein.com/ca/x', true, false)); assert.ok(!leaves('https://www.amazon.ca/dp/1', 'https://a.co/d/1', false, false), 'a redirect'); assert.ok(!leaves('https://bank.example/3ds', 'https://nordhem.example/x', true, true), 'a bank during checkout'); assert.ok(!leaves('https://checkout.stripe.com/c/1', 'https://nordhem.example/cart', true, false));
+});
