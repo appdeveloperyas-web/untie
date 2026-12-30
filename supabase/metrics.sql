@@ -26,3 +26,8 @@ select id, list_id, note, from_name, reported_at from public.gifts where reporte
 
 -- 7. How gifts travel: to her home, to a pickup code, by hand, or as a gift card
 select event, sum(n) from public.daily_counts where event like 'way_%' group by 1 order by 2 desc;
+
+-- 8. What people choose for friends and for everyone else
+select count(*) as lists, count(*) filter (where exists (select 1 from public.devices d where d.owner = l.owner)) as with_messages_on,
+  count(*) filter (where home is not null and (rules->'friend'->>'home')::boolean) as home_shown_to_friends, count(*) filter (where open_to_anyone and home is not null and (rules->'stranger'->>'home')::boolean) as home_shown_to_everyone,
+  count(*) filter (where (rules->'friend'->>'surprise')::boolean or (rules->'stranger'->>'surprise')::boolean) as wants_a_surprise from public.lists l;
