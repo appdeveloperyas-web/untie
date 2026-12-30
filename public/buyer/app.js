@@ -10,6 +10,7 @@ const money = w => { if (w.price == null) return ''; try { return new Intl.Numbe
 const details = w => [w.colour, w.size].filter(Boolean).join(', '), shop = w => w.shop || 'the shop';
 
 /* the link is  gift.html#mina-x7k2  (tag)  or  gift.html#mina-x7k2.key  (friends). What follows # never reaches a server log. */
+const app_ = window.ReactNativeWebView, say = m => app_?.postMessage(JSON.stringify(m));   // set only when this page is open inside the iPhone app
 let slug = '', key = null, list = null, wish = null, hold = null, away = false;
 function readLink() { const [a, b] = decodeURIComponent(location.hash.slice(1)).split('.'); slug = (a || '').toLowerCase(); key = b || null; }
 async function rpc(fn, body) { const r = await fetch(`${config.supabaseUrl}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: config.supabaseKey, 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(fn + ' ' + r.status); return r.json(); }
@@ -64,7 +65,7 @@ async function openWish(w) {
   wish = w; $('#wname').textContent = w.title; $('#wopt').textContent = [w.shop, details(w)].filter(Boolean).join(', '); $('#wprice').textContent = money(w); $('#wnote').textContent = w.note || ''; const b = $('#buy'), u = $('#wunder'); b.disabled = false;
   if (w.state === 'busy' && !store.all.some(g => g.wish === w.id)) { b.disabled = true; b.textContent = 'Someone is buying this'; u.textContent = 'If they change their mind it opens again within 30 minutes.'; }
   else if (!waysFor(w).length) { b.disabled = true; b.textContent = 'Not ready yet'; u.textContent = `${shop(w)} has no gift cards, and ${list.name} has not added a delivery code.`; }
-  else { b.textContent = 'Buy at ' + shop(w); u.textContent = 'You pay the shop, never Untie.' + (list.as === 'friend' ? '' : ` ${list.name}'s home address stays hidden.`); }
+  else { b.textContent = 'Buy at ' + shop(w); u.textContent = 'You pay the shop, never Untie.' + ((list.ways || []).includes('home') || list.as === 'friend' ? '' : ` ${list.name}'s home address stays hidden.`); }
   const look = $('#look'), web = /^https?:\/\//.test(w.url || ''); look.hidden = !web; look.textContent = 'See it at ' + shop(w); if (web) look.href = w.url;
   show('wish'); rib.on = false; if (parcel) { const s = parcel.s; set(s, { ...flat, tuck: 1, sheet: 1, size: M() * .4, x: 0, y: H * .15, z: 55, pscale: .74 }); parcel.setPaperNow('red'); await photo(w); to(s, { size: M() * .46, lift: .55, pscale: 1.18 }, 1.05, 'out', .05); to(s, { tuck: 0 }, 1.15, 'inout', .15); }
 }
@@ -75,7 +76,7 @@ let shown = null; async function photo(w) { if (!parcel || shown === w.id) retur
 const host = u => { try { return new URL(u).hostname; } catch { return ''; } }, NO_CARD = /(^|\.)temu\.com$/, waysFor = w => (list.ways || []).filter(x => x !== 'card' || !NO_CARD.test(host(w.url)));
 const cardPage = u => { const h = host(u); return /(^|\.)amazon\.ca$/.test(h) || h === 'a.co' ? 'https://www.amazon.ca/dp/B004M5HIQI' : h ? 'https://' + h : '#'; };
 const WAYS = { home: () => [`Send it to ${list.name}'s home`, 'You see the address next.'], code: () => [`Send it to ${list.name}'s pickup point`, 'You write a code as the address.'], self: () => ['Bring it yourself', 'Order it to your place, then hand it over.'], card: () => [`Send a ${shop(wish)} gift card`, `${list.name} orders it with the card.`] };
-let offer = null;
+let offer = null, to_ = null;
 $('#buy').onclick = () => buy(uuid());
 async function buy(secret) {
   const b = $('#buy'); b.disabled = true; let r; try { r = await rpc('hold_wish', { p_slug: slug, p_key: key, p_wish: wish.id, p_secret: secret }); } catch { b.disabled = false; return oops('No connection', 'We could not hold this wish for you. Try again in a moment.'); } b.disabled = false;
@@ -88,7 +89,7 @@ function how(ways) {
 }
 $('#other').onclick = () => how(waysFor({ ...wish, url: offer.url }));
 function go(way, only) {
-  hold.way = way; store.put(hold); const S = shop(wish), pick = details(wish) ? `Choose ${details(wish).replace(/(\d) (?=\w)/g, '$1\u00a0')}. ` : '', o = $('#open'), safe = /^https?:\/\//.test(offer.url) ? offer.url : '#';
+  hold.way = way; store.put(hold); to_ = way === 'home' ? offer.home : null; const S = shop(wish), pick = details(wish) ? `Choose ${details(wish).replace(/(\d) (?=\w)/g, '$1\u00a0')}. ` : '', o = $('#open'), safe = /^https?:\/\//.test(offer.url) ? offer.url : '#';
   $('#other').hidden = !!only; $('#kinds').hidden = true; $('#lines').replaceChildren(); $('#hint').textContent = ''; o.textContent = 'Open ' + S; o.href = hold.open = way === 'card' ? cardPage(offer.url) : safe; $('#holdline').textContent = 'Come back here after you pay.';
   if (way === 'home') { $('#st').textContent = 'It\'s yours to buy'; $('#ss').textContent = `${pick}At ${S}, use this as the delivery address.`; const h = offer.home; lines([['Name', h.name], ['Street', h.street], ['Unit', h.unit], ['City', h.city], ['Province', h.province], ['Postal code', h.postal]]); $('#hint').textContent = `This is ${list.name}'s home. Use it only for this gift. For phone and email, use your own.`; }
   if (way === 'code') { $('#st').textContent = 'It\'s yours to buy'; $('#ss').textContent = `${pick}At ${S}, use this as the delivery address.`; deliver(offer.codes); }
@@ -104,24 +105,30 @@ function lines(all) {
 const KIND = { counter: 'Pickup counter', post: 'Post office' };
 function deliver(codes) {
   const kinds = $('#kinds'), draw = c => {
+    to_ = c.kind === 'counter' ? { ...c, unit: c.code } : { ...c, street: c.code, unit: c.street };
     lines([['Name', c.name], ...(c.kind === 'counter' ? [['Street', c.street], ['Unit', c.code]] : [['Address', c.code], ['Line 2', c.street]]), ['City', c.city], ['Province', c.province], ['Postal code', c.postal]]);
     kinds.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === c.kind));
     $('#hint').textContent = codes.length > 1 ? 'If the shop refuses one, use the other. For phone and email, use your own.' : 'This is a pickup point, not a home. For phone and email, use your own.';
   };
   kinds.hidden = codes.length < 2; kinds.replaceChildren(...codes.map(c => { const b = document.createElement('button'); b.type = 'button'; b.dataset.kind = c.kind; b.textContent = KIND[c.kind]; b.onclick = () => draw(c); return b; })); draw(codes[0]);
 }
-$('#open').addEventListener('click', () => { away = true; setTimeout(() => { if (away && !document.hidden) askBought(); }, 1500); });
+$('#open').addEventListener('click', e => { if (app_) { e.preventDefault(); const t = to_ && { name: to_.name, street: to_.street, unit: to_.unit, city: to_.city, province: to_.province, postal: to_.postal }; return say({ shop: { url: hold.open, name: shop(wish), to: t, card: hold.way === 'card' } }); } away = true; setTimeout(() => { if (away && !document.hidden) askBought(); }, 1500); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && away) askBought(); });
-function askBought() { if (!hold) return; away = false; const card = hold.way === 'card'; $('#at').textContent = card ? 'Do you have the card?' : 'Did you buy it?'; $('#as').textContent = card ? 'The shop emails you a code. It can take a few minutes.' : hold.title; $('#yes').textContent = card ? 'Yes, add the code' : 'Yes, add a ribbon'; $('#again').hidden = false; $('#no').textContent = 'No, let someone else have it'; $('#yes').onclick = card ? addCard : ribbon; $('#again').onclick = () => { away = true; window.open(hold.open || hold.url, '_blank', 'noopener'); }; $('#no').onclick = async () => { const h = hold; hold = null; store.drop(h.gift); try { await rpc('cancel_gift', { p_gift: h.gift, p_secret: h.secret }); } catch { } openList(true); }; sheet('#ask'); }
+function askBought() { if (!hold) return; away = false; const card = hold.way === 'card'; $('#at').textContent = card ? 'Do you have the card?' : 'Did you buy it?'; $('#as').textContent = card ? 'The shop emails you a code. It can take a few minutes.' : hold.title; $('#yes').textContent = card ? 'Yes, add the code' : 'Yes, add a ribbon'; $('#again').hidden = false; $('#no').textContent = 'No, let someone else have it'; $('#yes').onclick = card ? addCard : ribbon; $('#again').onclick = () => { if (app_) { closeSheets(); return $('#open').click(); } away = true; window.open(hold.open || hold.url, '_blank', 'noopener'); }; $('#no').onclick = async () => { const h = hold; hold = null; store.drop(h.gift); try { await rpc('cancel_gift', { p_gift: h.gift, p_secret: h.secret }); } catch { } openList(true); }; sheet('#ask'); }
 async function resume(g) { hold = g; wish = list.wishes.find(w => w.id === g.wish) || { id: g.wish, title: g.title }; if (!g.way) { const w = wish; await openWish(w); return buy(g.secret); } if (g.way === 'card') return addCard(); ribbon(); }
 // the code stays in this page's memory until the ribbon is tied, never in the browser's storage
 let giftCard = null; function addCard() { $('#cs').textContent = `Only ${list.name} can see it, and only after pulling the ribbon.`; $('#cbad').textContent = ''; $('#code').value = giftCard?.code || ''; $('#pin').value = giftCard?.pin || ''; sheet('#card'); $('#code').focus({ preventScroll: true }); }
 $('#cform').oninput = () => $('#cbad').textContent = ''; $('#cform').addEventListener('focusout', () => { app.scrollTop = 0; scrollTo(0, 0); });
 $('#cform').onsubmit = e => { e.preventDefault(); const code = $('#code').value.trim(), pin = $('#pin').value.trim(); if (!/^[a-z0-9][a-z0-9 -]{5,39}$/i.test(code)) return $('#cbad').textContent = /[:/.]/.test(code) ? 'That looks like a link. Open it and copy the code inside.' : 'That doesn\'t look like a gift card code.'; if (!/^[a-z0-9]{0,12}$/i.test(pin)) return $('#cbad').textContent = 'Check the PIN. It has only letters and numbers.'; giftCard = { code, pin }; ribbon(); };
 
+// inside the app: bought() when the shop's own page says the order went through, back() when the shop is closed
+const sees = () => list.surprise ? `${list.name} knows that something is coming.` : `${list.name} knows you bought it.`;
+async function bought() { if (!hold || hold.auto || hold.way === 'card') return; try { const r = await rpc('tie_ribbon', { p_gift: hold.gift, p_secret: hold.secret, p_ribbon: 'red', p_way: hold.way || 'code' }); if (r?.ok) { hold.auto = true; store.put({ ...hold, tied: true }); say({ told: sees() }); } } catch { say({ told: 'Add a ribbon to mark it on the list.' }); } }
+function back(found) { if (!hold) return; away = false; if (hold.auto || (found && hold.way !== 'card')) return ribbon(); if (found) return addCard(); askBought(); }
+
 /* ---------- the ribbon ---------- */
 function ribbon() {
-  show('ribbon'); $('#rt').textContent = 'Add a ribbon'; $('#rs').textContent = `This tells ${list.name}'s list it's taken.`; $('#rs').style.opacity = 1; $('#ctl').classList.remove('off'); $('#done').classList.add('off'); $('#slide').value = 0; $('.slide span').style.opacity = 1; const d = new Date(), iso = n => { const x = new Date(d); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }; $('#arrives').min = iso(0); $('#arrives').max = iso(120); $('.date').hidden = hold?.way === 'card'; $('.pair').classList.toggle('one', hold?.way === 'card'); $('.date span').textContent = hold?.way === 'self' ? 'You give it' : 'Arrives';
+  show('ribbon'); $('#rt').textContent = 'Add a ribbon'; $('#rs').textContent = hold?.auto ? sees() : list.surprise ? `This tells ${list.name}'s list it's taken.` : `${list.name} sees what you bought, your name and your note.`; $('#skip').hidden = !hold?.auto; $('#rs').style.opacity = 1; $('#ctl').classList.remove('off'); $('#done').classList.add('off'); $('#slide').value = 0; $('.slide span').style.opacity = 1; const d = new Date(), iso = n => { const x = new Date(d); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }; $('#arrives').min = iso(0); $('#arrives').max = iso(120); $('.date').hidden = hold?.way === 'card'; $('.pair').classList.toggle('one', hold?.way === 'card'); $('.date span').textContent = hold?.way === 'self' ? 'You give it' : 'Arrives';
   Object.assign(rib, { on: true, target: 0, cur: 0, finished: false, at: clock.t + .7 }); pick('red'); if (parcel) { photo(wish); to(parcel.s, { ...flat, tuck: 0, x: 0, y: H * .15, z: 50, size: M() * .42, lift: .15, pscale: .98 }, .9); }
 }
 $('#papers').innerHTML = Object.entries(PAPERS).map(([k, p]) => `<button data-p="${k}" aria-label="${p.name} ribbon"><i style="background:${p.ribbon}"></i></button>`).join(''); let colour = 'red';
@@ -132,9 +139,9 @@ async function tied() {
   if (rib.finished) return; rib.finished = true; rib.target = 1; $('#ctl').classList.add('off'); navigator.vibrate?.([12, 40, 18]); let r = null;
   try { r = await rpc('tie_ribbon', { p_gift: hold.gift, p_secret: hold.secret, p_ribbon: colour, p_note: $('#note').value, p_from: $('#from').value, p_arrives: hold.way === 'card' ? null : $('#arrives').value || null, p_way: hold.way || 'code', p_card: hold.way === 'card' ? giftCard?.code ?? null : null, p_pin: hold.way === 'card' ? giftCard?.pin || null : null }); } catch { }
   if (!r?.ok) { rib.finished = false; rib.target = 0; $('#slide').value = 0; $('.slide span').style.opacity = 1; $('#ctl').classList.remove('off'); return r?.error === 'card' ? addCard() : r?.error ? oops('The hold ran out', `Someone else took this wish while you were away. If you have already paid, tell ${list.name}'s friends so it isn't bought twice.`) : oops('No connection', 'The ribbon is not tied yet. Try again in a moment.'); }
-  const viaCard = hold.way === 'card'; store.put({ ...hold, tied: true }); hold = null; giftCard = null; await new Promise(f => setTimeout(f, calm ? 0 : 700)); if (parcel) to(parcel.s, { size: M() * .64, y: H * .1 }, .9, 'spring'); $('#rt').textContent = ''; $('#rs').style.opacity = 0; $('#dt').textContent = 'Beautiful'; $('#ds').textContent = viaCard ? `${list.name} gets the card by pulling the ribbon.` : `${list.name} will see that a gift is coming, not which one.`; await new Promise(f => setTimeout(f, calm ? 0 : 450)); $('#done').classList.remove('off');
+  const viaCard = hold.way === 'card'; store.put({ ...hold, tied: true }); hold = null; giftCard = null; await new Promise(f => setTimeout(f, calm ? 0 : 700)); if (parcel) to(parcel.s, { size: M() * .64, y: H * .1 }, .9, 'spring'); $('#rt').textContent = ''; $('#rs').style.opacity = 0; $('#dt').textContent = 'Beautiful'; $('#ds').textContent = viaCard ? `${list.name} gets the card by pulling the ribbon.` : list.surprise ? `${list.name} will see that a gift is coming, not which one.` : `${list.name} can see it now.`; await new Promise(f => setTimeout(f, calm ? 0 : 450)); $('#done').classList.remove('off');
 }
 $$('[data-back]').forEach(b => b.onclick = () => openList(true)); $('#ok').onclick = closeSheets; $('#scrim').onclick = () => { if (!$('#ask').classList.contains('on')) closeSheets(); };
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheets(); lastFocus?.focus?.(); } });
 addEventListener('hashchange', () => openList()); new ResizeObserver(size).observe(app); size(); openList();
-window.__buyer = { stage, rib };
+window.__buyer = { stage, rib, bought, back };
