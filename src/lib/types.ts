@@ -6,10 +6,12 @@ export type Wish = {
 };
 // What strangers may write as the address: a number at a pickup counter or a post office box, never a home.
 export type Code = { kind: 'counter' | 'post'; name: string; code: string; street: string; city: string; province: string; postal: string };
-// Only friends with the friends' link ever see this, and only while they buy.
+// Shown only on a path where she allows it, and only to someone who is buying.
 export type Home = { name: string; street: string; unit: string; city: string; province: string; postal: string };
 export type Way = 'home' | 'code' | 'self' | 'card';
-export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; codes: Code[]; home: Home | null; dirty: boolean };
+// What one path may see and do. Friends and everyone else each have their own.
+export type Rules = { home: boolean; card: boolean; news: boolean; surprise: boolean };
+export type MyList = { firstName: string; occasion: string; slug: string; friendKey: string; openToAnyone: boolean; codes: Code[]; home: Home | null; rules: { friend: Rules; stranger: Rules }; dirty: boolean };
 export type Gift = {
   id: string; state: 'bought' | 'untied'; ribbon: Ribbon; bought_at: string; arrives_on: string | null; thanked: boolean; way?: Way | null; shop?: string | null; url?: string | null;
   wish_id?: string; title?: string; photo?: string | null; from?: string | null; note?: string | null; stranger?: boolean; untied_at?: string;

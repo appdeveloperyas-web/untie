@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import type { Draft, Gift, MyList, Wish } from './types';
 import { price } from './readLink';
+import { leave } from './news';
 import { supabase } from './supabase';
 
 type Data = { list: MyList; wishes: Wish[]; gifts: Gift[]; userId: string | null };
@@ -15,7 +16,8 @@ type Store = Data & {
   sync(): Promise<boolean>; untie(id: string): Promise<Gift | null>; thank(id: string): Promise<void>; report(id: string): Promise<void>; newLink(): Promise<boolean>; card(id: string): Promise<{ code: string; pin: string } | null>; putBack(id: string): Promise<void>;
 };
 const KEY = 'untie.v1', PHOTO = 'untie.photo.';
-const EMPTY: Data = { list: { firstName: '', occasion: '', slug: '', friendKey: '', openToAnyone: false, codes: [], home: null, dirty: false }, wishes: [], gifts: [], userId: null };
+const RULES: MyList['rules'] = { friend: { home: true, card: true, news: true, surprise: false }, stranger: { home: false, card: true, news: true, surprise: false } };
+const EMPTY: Data = { list: { firstName: '', occasion: '', slug: '', friendKey: '', openToAnyone: false, codes: [], home: null, rules: RULES, dirty: false }, wishes: [], gifts: [], userId: null };
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => { const s = useContext(Ctx); if (!s) throw Error('no store'); return s; };
 export const makeSlug = (name: string) => `${name.normalize('NFD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'gift'}-${[...Crypto.getRandomBytes(6)].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')}`;
@@ -43,10 +45,10 @@ export function StoreProvider({ children, seed }: { children: ReactNode; seed?: 
       const l = now.current.list;
       if (!row || l.dirty) {
         const slug = l.slug || row?.slug || makeSlug(l.firstName);
-        const r = await supabase.from('lists').upsert({ owner: uid, slug, first_name: l.firstName.trim() || row?.first_name || 'Me', occasion: nul(l.occasion), codes: l.codes, home: l.home, open_to_anyone: l.openToAnyone, updated_at: new Date().toISOString() }, { onConflict: 'owner' }).select().single();
+        const r = await supabase.from('lists').upsert({ owner: uid, slug, first_name: l.firstName.trim() || row?.first_name || 'Me', occasion: nul(l.occasion), codes: l.codes, home: l.home, rules: l.rules, open_to_anyone: l.openToAnyone, updated_at: new Date().toISOString() }, { onConflict: 'owner' }).select().single();
         if (r.error) throw r.error; row = r.data;
       }
-      if (now.current.list === l) put(d => ({ ...d, list: { firstName: row.first_name, occasion: row.occasion ?? '', slug: row.slug, friendKey: row.friend_key, openToAnyone: row.open_to_anyone, codes: row.codes ?? [], home: row.home ?? null, dirty: false } }));
+      if (now.current.list === l) put(d => ({ ...d, list: { firstName: row.first_name, occasion: row.occasion ?? '', slug: row.slug, friendKey: row.friend_key, openToAnyone: row.open_to_anyone, codes: row.codes ?? [], home: row.home ?? null, rules: row.rules ?? RULES, dirty: false } }));
       for (const w of now.current.wishes.filter(x => x.dirty)) {
         let url = w.photoUrl; const pic = pics.current[w.id];
         if (w.photoDirty && pic) { const path = `${uid}/${w.id}-${Date.now().toString(36)}.jpg`, up = await supabase.storage.from('photos').upload(path, bytes(pic), { contentType: 'image/jpeg' }); if (up.error) throw up.error; url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl; }
@@ -77,8 +79,8 @@ export function StoreProvider({ children, seed }: { children: ReactNode; seed?: 
       let far = false; if (supabase) { const r = await supabase.from('lists').select('id').eq('owner', userId).maybeSingle(); far = !!r.data; }
       put(s => ({ ...s, userId, list: { ...s.list, firstName: s.list.firstName || name || '', dirty: !far || s.list.dirty }, wishes: s.wishes.map(w => ({ ...w, dirty: true, photoDirty: w.hasPhoto })) })); await sync();
     },
-    async signOut() { await supabase?.auth.signOut().catch(() => { }); put(s => ({ ...s, userId: null, gifts: [], list: { ...s.list, slug: '', friendKey: '', codes: [], home: null, openToAnyone: false } })); },
-    async wipe() { await supabase?.auth.signOut({ scope: 'local' }).catch(() => { }); for (const id of Object.keys(pics.current)) await AsyncStorage.removeItem(PHOTO + id); pics.current = {}; setPhotos({}); put(() => EMPTY); },
+    async signOut() { await leave(); await supabase?.auth.signOut().catch(() => { }); put(s => ({ ...s, userId: null, gifts: [], list: { ...s.list, slug: '', friendKey: '', codes: [], home: null, rules: RULES, openToAnyone: false } })); },
+    async wipe() { await leave(); await supabase?.auth.signOut({ scope: 'local' }).catch(() => { }); for (const id of Object.keys(pics.current)) await AsyncStorage.removeItem(PHOTO + id); pics.current = {}; setPhotos({}); put(() => EMPTY); },
     sync,
     async untie(id: string) { if (!supabase) { const g = now.current.gifts.find(x => x.id === id); return g?.title ? { ...g, state: 'untied' as const } : null; } const r = await supabase.rpc('untie_gift', { p_gift: id }); if (r.error || !r.data) return null; const g = r.data as Gift; put(s => ({ ...s, gifts: s.gifts.map(x => x.id === id ? g : x), wishes: s.wishes.filter(w => w.id !== g.wish_id) })); return g; },
     async thank(id: string) { if (supabase) { const r = await supabase.rpc('thank', { p_gift: id }); if (r.error) throw r.error; } put(s => ({ ...s, gifts: s.gifts.map(x => x.id === id ? { ...x, thanked: true } : x) })); },
